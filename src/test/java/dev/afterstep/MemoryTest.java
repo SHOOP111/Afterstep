@@ -131,4 +131,37 @@ class MemoryTest {
         assertTrue(copy.adaptation.likelihood(Tactic.PEEK, Reaction.RETREAT) > 0.5);
         assertFalse(copy.plans.active());
     }
+
+    @Test void routesRespectFloorsWorldsInterruptionsAndChangedExitPreferences() {
+        Memory m = Memory.load(player, key);
+        Routes routes = m.routes;
+        Location junction = new Location(player.getWorld(), -20.1, 64, -9.8);
+        routes.see(junction, 0);
+        routes.interrupt();
+        routes.see(junction.clone().add(4, 0, 0), 3);
+        assertEquals(0, routes.size());
+        for (int i = 1; i <= 4; i++) {
+            routes.see(junction, i * 12);
+            routes.see(junction.clone().add(3.5, 0, 0), i * 12 + 3);
+            if (i == 1) assertEquals(0, routes.recall(junction).confidence());
+        }
+        assertTrue(routes.recall(junction).offset(5).getX() > 3);
+        assertEquals(0, routes.recall(junction.clone().add(0, 4, 0)).confidence());
+        var other = junction.clone();
+        other.setWorld(MockBukkit.getMock().addSimpleWorld("another"));
+        assertEquals(0, routes.recall(other).confidence());
+        for (int i = 0; i < 16; i++) {
+            int now = 100 + i * 60;
+            routes.see(junction, now);
+            routes.see(junction.clone().add(0, 0, -4), now + 3);
+            routes.lost(junction, now + 4);
+            routes.defended(junction, now + 5);
+            if (i == 3) assertEquals(0, routes.recall(junction).confidence());
+        }
+        m.save(player, key);
+        Routes.Hint hint = Memory.load(player, key).routes.recall(junction);
+        assertTrue(hint.offset(4).getZ() < -2);
+        assertTrue(hint.cover() > 0.5 && hint.defense() > 0.5);
+        assertTrue(hint.offset(4).getZ() < -2, "queries cannot mutate the remembered exit");
+    }
 }

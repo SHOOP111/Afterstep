@@ -331,4 +331,57 @@ class HuntSimulationTest {
         hunt.close(Hunt.End.CAUGHT);
         assertTrue(Memory.load(player, key).summary().contains("1 hits"));
     }
+
+    @Test void aHiddenDecoyClearsSpatialRecallAndCannotTrainAFakeRoute() throws Exception {
+        var memory = Memory.load(player, key);
+        target.add(0, 0, 7);
+        for (int t = 0; t < 60; t += 10) {
+            memory.routes.see(target, t);
+            memory.routes.see(target.clone().add(4, 0, 0), t + 3);
+        }
+        Path file = dir.resolve("routes.yml");
+        Files.writeString(file, "learning: {enabled: false}");
+        var settings = Settings.load(file.toFile());
+        var trail = new Trail(player, memory, new Echoes(player, settings), settings);
+        var gaze = new Vector(0, 0, 1);
+        trail.sample(body, player, gaze, 1);
+        assertTrue(trail.route(1).confidence() > 0.5);
+        occluded = true;
+        trail.sample(body, player, gaze, 4);
+        assertNull(trail.sight());
+        assertTrue(trail.noise(body, hunter.clone().add(6, 0, 0), 27, Sound.ENTITY_ARROW_HIT, true, 5));
+        assertEquals(0, trail.route(5).confidence());
+        assertEquals(1, memory.routes.size());
+        assertTrue(memory.routes.recall(target).confidence() > 0.5);
+    }
+
+    @Test void suspenseTracksVisibleReactionsAndAbortsAtTheFirstOcclusion() throws Exception {
+        target.add(0, 0, 7);
+        Path file = dir.resolve("gestures.yml");
+        Files.writeString(file, "hunt: {volume: 0}");
+        var settings = Settings.load(file.toFile());
+        var memory = Memory.load(player, key);
+        Echoes sound = new Echoes(player, settings);
+        var trail = new Trail(player, memory, sound, settings);
+        var gaze = new Vector(0, 0, 1);
+        for (int t = 76; t <= 103; t += 3) {
+            if (t == 85) target.setYaw(180);
+            trail.sample(body, player, gaze, t);
+            memory.suspense.tick(hunter, trail, t, 9, true, settings, sound);
+            if (t == 76) assertEquals("holding still", memory.suspense.label());
+            if (t == 88) assertTrue(memory.suspense.gesture(t) > 0.9);
+        }
+        assertEquals(1, memory.suspense.performances());
+        assertTrue(memory.suspense.attention() > 0.4);
+        assertFalse(memory.suspense.holding());
+        trail.sample(body, player, gaze, 502);
+        memory.suspense.tick(hunter, trail, 502, 9, true, settings, sound);
+        assertTrue(memory.suspense.holding());
+        occluded = true;
+        trail.sample(body, player, gaze, 505);
+        memory.suspense.tick(hunter, trail, 505, 9, true, settings, sound);
+        assertFalse(memory.suspense.holding());
+        assertEquals(1, memory.suspense.performances());
+        verify(player, never()).playSound(any(Location.class), any(Sound.class), any(SoundCategory.class), anyFloat(), anyFloat());
+    }
 }
