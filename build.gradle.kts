@@ -19,6 +19,7 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("org.mockbukkit.mockbukkit:mockbukkit-v1.21:4.39.0")
+    testImplementation("org.mockito:mockito-core:5.17.0")
 }
 
 java {
@@ -28,6 +29,7 @@ java {
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     options.release.set(21)
+    options.compilerArgs.add("-Xlint:deprecation")
 }
 
 val releaseVersion = version.toString()
