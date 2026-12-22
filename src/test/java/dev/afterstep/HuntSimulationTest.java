@@ -59,10 +59,14 @@ class HuntSimulationTest {
     private int warnings, failAtPiece = -1;
     private double health = 20;
 
+    // MockBukkit 4.39 inherits a raw getBanList(Type) signature. This fixture never uses ban lists.
+    @SuppressWarnings("unchecked")
+    private static final class HuntServer extends ServerMock {
+        @Override public MobGoals getMobGoals() { return mock(MobGoals.class); }
+    }
+
     @BeforeEach void setUp() {
-        var server = MockBukkit.mock(new ServerMock() {
-            @Override public MobGoals getMobGoals() { return mock(MobGoals.class); }
-        });
+        var server = MockBukkit.mock(new HuntServer());
         var data = server.addPlayer("Subject").getPersistentDataContainer();
         world = mock(World.class);
         WorldBorder border = mock(WorldBorder.class);
@@ -218,6 +222,15 @@ class HuntSimulationTest {
         assertEquals(Hunt.End.CANCELLED, hunt.tick(new PathBudget(1)));
         verify(player, never()).damage(anyDouble(), same(body));
         hunt.close(Hunt.End.CANCELLED);
+    }
+
+    @Test void switchingToSpectatorAbortsAnAlreadyCommittedAttack() throws Exception {
+        Hunt hunt = windUp();
+        when(player.getGameMode()).thenReturn(GameMode.SPECTATOR);
+        assertEquals(Hunt.End.CANCELLED, hunt.tick(new PathBudget(1)));
+        hunt.close(Hunt.End.CANCELLED);
+        verify(player, never()).damage(anyDouble(), same(body));
+        assertEquals(0, Memory.load(player, key).dodge.observations());
     }
 
     @Test void refusedDisplayCleansUpPartialRigAndBody() {

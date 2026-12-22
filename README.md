@@ -21,7 +21,16 @@ The first startup creates `plugins/Afterstep/config.yml`. The supplied file enab
 
 Successful builds provide the **Afterstep** artifact containing the JAR and its SHA-256 checksum. The **test-reports** artifact includes JUnit results and unit-test coverage. Missing or skipped tests block publication. A matching version tag such as `v1.1.0` publishes the tested artifact as a release. In-game animation, pathfinding and balance still need live playtesting.
 
-### Upgrading from 1.0.0
+### What the checks cover
+
+| Suite | Scope |
+| --- | --- |
+| Hunt simulation | Ticks the hunter with simulated terrain, paths and entities. Checks warnings, combat, cover, doors, missed clues, interruptions and removal of the rig. |
+| Learning and persistence | Checks how decisions receive credit, how much recursive work is allowed, and how profiles survive saves, upgrades and corrupted bytes. |
+| Configuration and motion | Exercises settings boundaries, sight and sound conditions, joint geometry and the shared path budget. |
+| Packaged plugin | Starts the actual release JAR in MockBukkit, runs commands and verifies shutdown. |
+
+## Upgrading from 1.0.0
 
 Keep your current config. The [distributed configuration](src/main/resources/config.yml) shows the new optional keys. Missing values use defaults, with one exception for safety. A file that omits `natural.enabled` leaves spontaneous hunts off. Empty files, unknown keys, invalid types and out-of-range numbers are rejected. A failed reload leaves existing hunts and settings in place. A successful reload ends encounters using the previous settings and restarts join grace.
 

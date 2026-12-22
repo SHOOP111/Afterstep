@@ -56,7 +56,8 @@ final class Trail {
             stride = 0;
         } else if (walked > 0.001) {
             var ground = Terrain.footing(feet);
-            if (ground != null && (stride += walked) >= 1.68) {
+            if (ground != null) stride += walked;
+            if (ground != null && stride >= 1.68) {
                 stride %= 1.68;
                 Sound step = ground.getBlockData().getSoundGroup().getStepSound();
                 if (noise(hunter, feet, player.isSprinting() ? 25 : 13, step, false, now)) {
