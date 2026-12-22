@@ -50,6 +50,7 @@ final class Director {
         caution *= 0.995;
         if (!trail.visible()) {
             reaction.clear();
+            if (hadSight) memory.plans.reset();
             if (tactic == Tactic.FADE && hadSight && now - since >= 10) withdrew = true;
         } else if (trail.freshSight(now) && reaction.active()) {
             reaction.see(trail.sight(), trail.facing(), watched, now);
@@ -85,7 +86,7 @@ final class Director {
         if (suspense.holding()) until++;
         if (watched) watchedTicks++;
         if (trail.visible()) sawTarget = true;
-        if (tactic == Tactic.LURE && !fooled && now - since >= 6 && trail.visible()
+        if (tactic == Tactic.LURE && !fooled && now - since >= 6 && reaction.active() && trail.freshSight(now)
                 && initialAlignment < 0.45 && trail.facing().dot(Terrain.toward(clue, lure)) > 0.86) {
             fooled = true;
             reward += 0.56;
@@ -169,7 +170,7 @@ final class Director {
                 best = score;
             }
         }
-        if (settings.strategies()) {
+        if (settings.strategies() && trail.visible()) {
             Playbook.Choice planned = memory.plans.select(context, scores, policy, memory.adaptation,
                     experiment, settings.learning(), echoes.canCopy(), random);
             if (planned != null) return planned;

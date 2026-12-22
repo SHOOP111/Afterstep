@@ -16,6 +16,8 @@ final class Navigation {
     private final Trail trail;
     private final Director brain;
     private final double speed;
+    private final Vantage vantage = new Vantage();
+    private int prepared = -1;
     private int nextPath, checkedAt, failures, searchStep, clueTick = -1, nextSearch, searchSide;
     private Location lastCheck, destination, search;
     private boolean walking, hadSight, diverted;
@@ -55,8 +57,7 @@ final class Navigation {
         boolean circling = hadSight && !brain.canAttack(now) && range < 7;
         boolean close = hadSight && range < 5 && brain.canAttack(now) && move != Tactic.FEINT && move != Tactic.FADE;
         boolean searching = brain.searching();
-        boolean revealing = move == Tactic.PEEK && peeking(now);
-        boolean hidden = !searching && !rushing && !close && move != Tactic.INTERCEPT && !revealing;
+        boolean hidden = !searching && !rushing && !close && move != Tactic.INTERCEPT;
         if (clueTick != trail.lastClue()) {
             clueTick = trail.lastClue();
             searchStep = 0;
@@ -70,7 +71,14 @@ final class Navigation {
             hidden = true;
         } else if (close) goal = clue;
         else if (searching) goal = searchGoal(here, clue, now, range);
-        else goal = goal(here, clue, now, range);
+        else {
+            goal = goal(here, clue, now, range);
+            if (move == Tactic.PEEK) {
+                // Preserve the selected side of the corner. Generic hiding offsets can undo a peek.
+                hidden = false;
+                nextPath = now + 6;
+            }
+        }
         if (goal.distanceSquared(here) < (hidden ? 3.1 : 0.48)) {
             stop();
             failures = 0;
@@ -100,7 +108,7 @@ final class Navigation {
             case INTERCEPT -> 1.22;
             case FEINT -> 1.15;
             case FADE -> brain.patient() ? 0.92 : 1.16;
-            case PEEK -> revealing ? 0.72 : 0.95;
+            case PEEK -> vantage.exposed() ? 0.72 : 0.95;
             case HOOK_LEFT, HOOK_RIGHT -> 1.08;
             case LURE -> 0.89;
             case AMBUSH -> 0.94;
@@ -151,11 +159,6 @@ final class Navigation {
         return search.clone();
     }
 
-    private boolean peeking(int now) {
-        int phase = brain.elapsed(now) - (brain.patient() ? 36 : 23);
-        return phase >= 0 && phase < 23 && trail.stareTicks() < 7;
-    }
-
     private Location goal(Location here, Location clue, int now, double range) {
         int side = brain.side();
         Vector facing = brain.approachFacing();
@@ -179,11 +182,11 @@ final class Navigation {
                 yield clue.clone().add(Terrain.turn(away, side * angle).multiply(brain.patient() ? 12.4 : 9.7));
             }
             case PEEK -> {
-                // Move out laterally from cover, then duck back when caught looking.
-                Vector out = Terrain.toward(clue, here);
-                double lateral = peeking(now) ? -2.3 : 1.8;
-                yield clue.clone().add(out.clone().multiply(Math.clamp(range, 6, 11)))
-                        .add(Terrain.turn(out, side * Math.PI / 2).multiply(lateral));
+                if (prepared != now - elapsed) {
+                    vantage.prepare(here, clue, side);
+                    prepared = now - elapsed;
+                }
+                yield vantage.goal(here, now, brain.patient(), trail.stareTicks());
             }
         };
     }

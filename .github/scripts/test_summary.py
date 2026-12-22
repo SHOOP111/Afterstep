@@ -1,6 +1,7 @@
 """Report both Gradle suites on GitHub and fail closed when tests were omitted."""
 
 import os
+import re
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -24,6 +25,21 @@ if coverage.exists():
         total = covered + int(lines.get("missed"))
         report.extend(["", f"Unit-test line coverage is {covered}/{total} ({covered / max(1, total):.1%}).",
                        "The separate JAR smoke tests run outside this coverage report."])
+
+experiment = Path("build/test-results/test/TEST-dev.afterstep.ReversalTest.xml")
+if experiment.exists():
+    results = ET.parse(experiment).findtext("system-out", "")
+    match = re.search(r"REVERSAL (\d+) (\d+) (\d+) (\d+) (\d+)", results)
+    if match:
+        updated, frozen, rounds, better, seeds = map(int, match.groups())
+        report.extend(["", "### Scripted change of strategy", "",
+                       "Both hunters start out favoring a rush. The simulated player then starts dodging it.",
+                       "Only the first hunter keeps updating its two-step plans.", "",
+                       "| Playbook | Successful follow-ups | Rate |", "|---|---:|---:|",
+                       f"| Learning | {updated}/{rounds} | {updated / rounds:.1%} |",
+                       f"| Frozen | {frozen}/{rounds} | {frozen / rounds:.1%} |", "",
+                       f"Learning scored higher in {better} of {seeds} paired runs. "
+                       "The test uses two choices and scripted feedback. Real gameplay remains unmeasured."])
 
 summary = "\n".join(report)
 print(summary)

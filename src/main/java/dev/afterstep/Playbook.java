@@ -16,7 +16,8 @@ final class Playbook {
     private final Frame[] history = new Frame[HORIZON];
     private int count, clock, attempted, completed, variants;
     private Plan active;
-    private int cursor;
+    private int cursor, startedIn;
+    private double returnSoFar, discount;
     private Skill source;
     private boolean waiting;
     private record Frame(int state, Tactic move, int style, Reaction response, double reward) {}
@@ -130,9 +131,12 @@ final class Playbook {
             double score = base + bonus - 0.14 - 0.035 * (plan.length() - 2);
             if (score > best) { best = score; winner = skill; }
         }
-        if (winner == null) return null;
-        Plan selected = winner.plan;
-        boolean vary = experiment && learn;
+        // When no retained option wins, the model may compose a new pair out of separately
+        // witnessed moves. It receives no preference in the library until tried in the world.
+        Plan selected = winner == null ? null : winner.plan;
+        if (winner == null && experiment && learn) selected = compose(state, scores, model, allowLure, random);
+        if (selected == null) return null;
+        boolean vary = experiment && learn && winner != null;
         if (vary) {
             Plan trial = evolve(selected, state, model, allowLure, random);
             if (trial == null) return null;
@@ -141,10 +145,37 @@ final class Playbook {
         }
         active = selected;
         source = vary ? null : winner;
+        startedIn = state;
+        returnSoFar = 0;
+        discount = 1;
         cursor = 0;
         waiting = false;
         if (learn) attempted = Policy.increment(attempted);
         return new Choice(active.move(0), active.style(0));
+    }
+
+    private Plan compose(int state, double[] scores, Policy model, boolean allowLure, RandomGenerator random) {
+        Tactic first = null;
+        double high = Double.NEGATIVE_INFINITY;
+        for (Tactic move : Tactic.ALL) {
+            if (model.samples(state, move) < 2 || !Double.isFinite(scores[move.ordinal()])) continue;
+            if (move == Tactic.LURE && !allowLure) continue;
+            double score = scores[move.ordinal()] + random.nextDouble(0.45);
+            if (score > high) { first = move; high = score; }
+        }
+        if (first == null) return null;
+        Plan best = null;
+        double baseline = model.forecast(state, Plan.of(first));
+        high = 0.10;
+        for (Tactic second : Tactic.ALL) {
+            Plan proposal = Plan.of(first, second);
+            if (first == second || !allowed(proposal, allowLure)) continue;
+            double gain = model.forecast(state, proposal) - baseline;
+            if (gain > high) { best = proposal; high = gain; }
+        }
+        if (best == null) return null;
+        variants = Policy.increment(variants);
+        return new Plan(best.actions, 0, random.nextInt(16));
     }
 
     private static boolean allowed(Plan plan, boolean allowLure) {
@@ -190,37 +221,45 @@ final class Playbook {
                  boolean disrupted, boolean learn, double plasticity) {
         if (learn) clock = Policy.increment(clock);
         if (active != null) {
+            returnSoFar += discount * Math.clamp(score, -2.5, 2.5);
+            discount *= 0.83;
             if (active.move(cursor) != move || waiting) cancel();
             else if (cursor == active.length() - 1) {
                 if (learn) completed = Policy.increment(completed);
+                // A transferred option will be recorded locally by retain(). Its original context
+                // gets a smaller correction when generalizing turned out worse than expected.
+                if (learn && source != null && source.context != startedIn && returnSoFar < source.mean) {
+                    source.mean += 0.24 * (Math.max(-4, returnSoFar) - source.mean);
+                    source.last = clock;
+                }
                 cancel();
             } else if (disrupted || terminal || (expected() != Reaction.UNKNOWN && expected() != reaction)) {
                 // A broken setup is evidence about its reliability. Never credit unexecuted moves.
-                if (learn && source != null && !terminal) {
+                if (learn && source != null && (!terminal || score < 0)) {
                     source.mean = Math.max(-4, source.mean * 0.71 - 0.19);
                     source.last = clock;
                 }
                 cancel();
             } else waiting = true;
         }
-        if (learn) {
+        if (learn && state / 2 % 4 != 0) {
             System.arraycopy(history, 0, history, 1, Math.min(count, HORIZON - 1));
             history[0] = new Frame(state, move, style, reaction, Math.clamp(score, -2.5, 2.5));
             count = Math.min(count + 1, HORIZON);
             // Every suffix is a candidate, including a failed continuation of an older success.
             int actions = 0, gates = 0, styles = 0;
+            double value = 0;
             for (int i = 0; i < count; i++) {
                 Frame f = history[i];
                 actions = (actions << 4) | (1 + f.move.ordinal());
                 styles = (styles << 2) | f.style;
+                value = f.reward + 0.83 * value;
                 if (i == 0) continue;
                 gates = (gates << 4) | f.response.ordinal();
-                double value = history[0].reward;
-                for (int j = 1; j <= i; j++) value = history[j].reward + 0.83 * value;
                 retain(f.state, new Plan(actions, gates, styles), value, plasticity);
             }
         }
-        if (terminal || disrupted) reset();
+        if (terminal || disrupted || state / 2 % 4 == 0) reset();
     }
 
     private void retain(int state, Plan plan, double value, double plasticity) {

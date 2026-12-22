@@ -384,4 +384,39 @@ class HuntSimulationTest {
         assertEquals(1, memory.suspense.performances());
         verify(player, never()).playSound(any(Location.class), any(Sound.class), any(SoundCategory.class), anyFloat(), anyFloat());
     }
+
+    @Test void cornerProbeFindsTheSightBoundaryAndWithdrawsWhenSpotted() {
+        target.add(0, 0, 9);
+        when(world.rayTraceBlocks(any(Location.class), any(Vector.class), anyDouble(), any(FluidCollisionMode.class), anyBoolean()))
+                .thenAnswer(call -> {
+                    Location start = call.getArgument(0);
+                    Vector aim = call.getArgument(1);
+                    return start.getZ() > 10 && aim.getX() < 0
+                            ? new RayTraceResult(new Vector(0, 65, 3), stone, null) : null;
+                });
+        Vantage peek = new Vantage();
+        peek.prepare(hunter, target, 1);
+        Location covered = peek.goal(hunter, 0, true, 0);
+        assertTrue(covered.getX() < target.getX());
+        assertEquals(covered, peek.goal(covered, 5, true, 0));
+        assertEquals(covered, peek.goal(covered, 14, true, 0));
+        assertTrue(peek.goal(covered, 21, true, 0).getX() >= target.getX());
+        assertTrue(peek.exposed());
+        assertEquals(covered, peek.goal(hunter, 28, true, 6));
+        assertFalse(peek.exposed());
+        assertEquals(covered, peek.goal(hunter, 70, true, 0));
+        verifyNoInteractions(path);
+    }
+
+    @Test void openGroundProbeHasFixedAnchorsAndNeedsNoUnloadedWorldReads() {
+        target.add(0, 0, 9);
+        when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(false);
+        Vantage peek = new Vantage();
+        peek.prepare(hunter, target, 1);
+        Location start = peek.goal(hunter, 0, false, 0);
+        assertNotEquals(start, peek.goal(start, 9, false, 0));
+        assertEquals(start, peek.goal(hunter.clone().add(5, 0, 4), 35, false, 0));
+        verify(world, never()).getBlockAt(anyInt(), anyInt(), anyInt());
+        verifyNoInteractions(path);
+    }
 }

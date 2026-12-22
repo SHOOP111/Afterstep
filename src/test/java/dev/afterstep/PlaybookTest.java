@@ -155,4 +155,52 @@ class PlaybookTest {
         value.write(new DataOutputStream(bytes));
         return bytes.toByteArray();
     }
+
+    @Test void composesNewPlanFromSeparatelyObservedStepsAndOnlyRetainsRealTrials() {
+        for (int i = 0; i < 14; i++) {
+            model.observe(WATCHED, Tactic.FADE, 0.15, MOVING, 0);
+            model.observe(MOVING, Tactic.HOOK_RIGHT, 1.4, Policy.END, 0);
+        }
+        assertNull(choose(false));
+        assertEquals(Tactic.FADE, choose(true).move());
+        assertEquals(0, book.size());
+        assertEquals(1, book.variants());
+        book.observe(WATCHED, Tactic.FADE, 2, Reaction.ADVANCE, 0.2, false, false, true, 1);
+        assertEquals(Tactic.HOOK_RIGHT, book.follow(scores).move());
+        book.observe(MOVING, Tactic.HOOK_RIGHT, 1, Reaction.RETREAT, 1.1, true, false, true, 1);
+        assertEquals("fade → hook right", book.favorite());
+        assertEquals(1, book.completed());
+        assertEquals(28, model.decisions());
+    }
+
+    @Test void negativeTransferLowersTheBorrowedPlansPriorityWithoutInventingLocalWins() {
+        example(Tactic.LURE, Reaction.BAITED, Tactic.INTERCEPT, 1.95);
+        int differentLight = WATCHED ^ 1;
+        assertNotNull(book.select(differentLight, scores, model, adaptation, false, true, true, random));
+        book.observe(differentLight, Tactic.LURE, 3, Reaction.BAITED, 0, false, false, true, 1);
+        assertEquals(Tactic.INTERCEPT, book.follow(scores).move());
+        book.observe(MOVING, Tactic.INTERCEPT, 2, Reaction.UNKNOWN, -2.5, true, false, true, 1);
+        assertEquals(1, book.size());
+        scores[Tactic.SHADOW.ordinal()] = 0.32;
+        assertNull(book.select(differentLight, scores, model, adaptation, false, true, true, random));
+    }
+
+    @Test void fourMovePlanReplaysItsIndividualReactionsAndStylesAfterReload() throws IOException {
+        Tactic[] moves = {Tactic.PEEK, Tactic.SHADOW, Tactic.FEINT, Tactic.RUSH};
+        Reaction[] gates = {Reaction.GLANCE, Reaction.RETREAT, Reaction.ADVANCE, Reaction.UNKNOWN};
+        for (int i = 0; i < moves.length; i++) {
+            book.observe(i == 0 ? WATCHED : MOVING, moves[i], i, gates[i], i == 3 ? 2 : 0, i == 3, false, true, 1);
+        }
+        var restored = new Playbook();
+        restored.read(new DataInputStream(new ByteArrayInputStream(bytes(book))));
+        for (int i = 0; i < moves.length; i++) {
+            int s = i == 0 ? WATCHED : MOVING;
+            var picked = restored.select(s, scores, model, adaptation, false, true, true, random);
+            assertEquals(new Playbook.Choice(moves[i], i), picked);
+            assertEquals(gates[i], restored.expected());
+            restored.observe(s, moves[i], i, gates[i], 0.4, i == 3, false, true, 1);
+        }
+        assertEquals(1, restored.completed());
+        assertFalse(restored.active());
+    }
 }

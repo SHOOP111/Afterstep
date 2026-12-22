@@ -113,7 +113,7 @@ class MemoryTest {
         }
         for (int i = 0; i < 150; i++) {
             Tactic move = Tactic.ALL[i % Tactic.ALL.length];
-            memory.plans.observe(i % 24, move, i % 4, Reaction.RETREAT, 1.2, false, false, true, 1);
+            memory.plans.observe(2 + i % 6, move, i % 4, Reaction.RETREAT, 1.2, false, false, true, 1);
             memory.episodes.observe(i % 24, move, Reaction.RETREAT, Episodes.Event.HIT, 1.3, true);
             memory.routes.defended(new Location(player.getWorld(), i * 15, 64, 0), i * 50);
             memory.adaptation.observe(move, Reaction.RETREAT, 1.2);
