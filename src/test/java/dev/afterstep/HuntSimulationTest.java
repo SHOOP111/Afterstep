@@ -27,6 +27,7 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.type.Door;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Husk;
 import org.bukkit.entity.Player;
@@ -96,7 +97,6 @@ class HuntSimulationTest {
         when(player.getPersistentDataContainer()).thenReturn(data);
         when(player.getWorld()).thenReturn(world);
         when(player.isOnline()).thenReturn(true);
-        when(player.isOnGround()).thenReturn(true);
         when(player.getGameMode()).thenReturn(GameMode.SURVIVAL);
         when(player.getLocation()).thenAnswer(call -> target.clone());
         when(player.getEyeLocation()).thenAnswer(call -> target.clone().add(0, 1.62, 0));
@@ -120,7 +120,8 @@ class HuntSimulationTest {
         when(body.getEyeLocation()).thenAnswer(call -> hunter.clone().add(0, 1.74, 0));
         when(world.spawn(any(Location.class), eq(Husk.class), eq(SpawnReason.CUSTOM), eq(false), any()))
                 .thenAnswer(call -> { call.<Consumer<Husk>>getArgument(4).accept(body); return body; });
-        when(world.spawn(any(Location.class), eq(BlockDisplay.class), any(Consumer.class))).thenAnswer(call -> {
+        when(world.spawn(any(Location.class), eq(BlockDisplay.class),
+                org.mockito.ArgumentMatchers.<Consumer<BlockDisplay>>any())).thenAnswer(call -> {
             BlockDisplay part = mock(BlockDisplay.class);
             parts.add(part);
             Location anchor = call.getArgument(0, Location.class).clone();
@@ -226,5 +227,93 @@ class HuntSimulationTest {
         for (BlockDisplay part : parts) verify(part).remove();
         verify(body).remove();
         assertFalse(player.getPersistentDataContainer().has(key));
+    }
+
+    @Test void footingFollowsTheCollisionSurfaceEvenOnASlabOrFence() {
+        assertSame(stone, Terrain.footing(target));
+        assertNull(Terrain.footing(target.clone().add(0, 0.4, 0)));
+        VoxelShape shape = stone.getCollisionShape();
+        when(shape.getBoundingBoxes()).thenReturn(List.of(new BoundingBox(0, 0, 0, 1, 0.5, 1)));
+        assertNull(Terrain.footing(target));
+        assertSame(stone, Terrain.footing(target.clone().subtract(0, 0.5, 0)));
+        assertEquals(63.5, Terrain.floor(target, 1, 1).getY());
+        when(shape.getBoundingBoxes()).thenReturn(List.of(new BoundingBox(0.4, 0, 0.4, 0.6, 1.5, 0.6)));
+        assertSame(stone, Terrain.footing(target.clone().add(0, 0.5, 0)));
+        assertNull(Terrain.floor(target, 1, 1), "narrow fences cannot be spawn sites");
+    }
+
+    @Test void missingChunksBlockSightAndFootstepsWithoutAWorldRead() {
+        when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(false);
+        assertNull(Terrain.footing(target));
+        assertNull(Terrain.floor(target, 1, 2));
+        assertFalse(Terrain.clear(hunter, target));
+        verify(world, never()).getBlockAt(anyInt(), anyInt(), anyInt());
+        verify(world, never()).rayTraceBlocks(any(Location.class), any(Vector.class), anyDouble(), any(), anyBoolean());
+    }
+
+    @Test void uninterruptedMovementProjectsForwardThenSettlesAfterLosingSight() throws Exception {
+        Memory memory = Memory.load(player, key);
+        Path config = dir.resolve("trail.yml");
+        Files.writeString(config, "hunt: {echoes: false}");
+        Trail trail = new Trail(player, memory, new Echoes(player, Settings.load(config.toFile())), true);
+        Vector gaze = new Vector(0, 0, 1);
+        for (int now = 1; now <= 31; now++) {
+            target.add(0, 0, 0.18);
+            trail.sample(body, player, gaze, now);
+        }
+        assertTrue(trail.visible());
+        assertTrue(memory.motion.observations() >= 2);
+        occluded = true;
+        trail.sample(body, player, gaze, 34);
+        assertFalse(trail.visible());
+        assertTrue(trail.guess(54, 0).getZ() > target.getZ());
+        assertTrue(trail.guess(160, 0).getZ() >= trail.guess(54, 0).getZ());
+        assertTrue(trail.guess(160, 0).distance(trail.guess(310, 0)) < 0.1);
+        assertTrue(trail.noise(body, hunter.clone().add(4, 0, 0), 27, Sound.ENTITY_ARROW_HIT, true, 161));
+        assertTrue(trail.diverted(162));
+        assertFalse(trail.diverted(203));
+        assertTrue(trail.guess(162, 10).getX() > 3);
+        occluded = false;
+        trail.sample(body, player, gaze, 163);
+        assertFalse(trail.diverted(163));
+        assertEquals(0, trail.guess(163, 0).distance(target), 1e-8);
+    }
+
+    @Test void knockingOnlyContinuesWhileTheClosedDoorBlocksTheTrail() throws Exception {
+        Block barrier = mock(Block.class);
+        Door data = mock(Door.class);
+        SoundGroup sounds = mock(SoundGroup.class);
+        Location doorAt = hunter.clone().add(0, 1, 1);
+        when(barrier.getBlockData()).thenReturn(data);
+        when(barrier.getLocation()).thenAnswer(call -> doorAt.clone());
+        when(data.getSoundGroup()).thenReturn(sounds);
+        when(sounds.getHitSound()).thenReturn(Sound.BLOCK_WOOD_HIT);
+        when(world.rayTraceBlocks(any(Location.class), any(Vector.class), anyDouble(), any(FluidCollisionMode.class), anyBoolean()))
+                .thenReturn(new RayTraceResult(new Vector(0, 65, 1), barrier, null));
+        Path config = dir.resolve("door.yml");
+        Files.writeString(config, "hunt: {knock: true}");
+        Echoes echoes = new Echoes(player, Settings.load(config.toFile()));
+        DoorEncounter door = new DoorEncounter();
+        for (int now = 0; now < 12; now++) assertTrue(door.tick(hunter, target, now, true, echoes));
+        assertEquals(1, door.reach(11), 1e-8);
+        verify(player, times(2)).playSound(any(Location.class), eq(Sound.BLOCK_WOOD_HIT),
+                eq(SoundCategory.HOSTILE), anyFloat(), anyFloat());
+        when(data.isOpen()).thenReturn(true);
+        assertFalse(door.tick(hunter, target, 12, true, echoes));
+        assertEquals(0, door.reach(12));
+        verify(data, never()).setOpen(anyBoolean());
+    }
+
+    @Test void synchronousDeathIsResolvedAfterTheDamageCallReturns() throws Exception {
+        Hunt hunt = windUp();
+        doAnswer(call -> {
+            hunt.death(false, true);
+            return null;
+        }).when(player).damage(anyDouble(), same(body));
+        for (int i = 1; i < Strike.WINDUP; i++) assertNull(hunt.tick(new PathBudget(2)));
+        assertEquals(Hunt.End.CAUGHT, hunt.tick(new PathBudget(2)));
+        assertFalse(hunt.resolving());
+        hunt.close(Hunt.End.CAUGHT);
+        assertTrue(Memory.load(player, key).summary().contains("1 hits"));
     }
 }

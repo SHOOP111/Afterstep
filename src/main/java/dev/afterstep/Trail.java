@@ -52,17 +52,18 @@ final class Trail {
             attention.observe(false, false, now, learn);
             stareTicks = 0;
         }
-        if (!jumped && player.isOnGround() && !player.isSneaking() && !player.isInsideVehicle()) {
-            stride += walked;
-            if (stride >= 1.68) {
+        if (jumped || player.isSneaking() || player.isInsideVehicle() || player.isFlying() || player.isGliding()) {
+            stride = 0;
+        } else if (walked > 0.001) {
+            var ground = Terrain.footing(feet);
+            if (ground != null && (stride += walked) >= 1.68) {
                 stride %= 1.68;
-                var ground = feet.clone().subtract(0, 0.04, 0).getBlock();
                 Sound step = ground.getBlockData().getSoundGroup().getStepSound();
                 if (noise(hunter, feet, player.isSprinting() ? 25 : 13, step, false, now)) {
                     echoes.walked(step, now);
                 }
             }
-        } else if (jumped || player.isSneaking() || player.isInsideVehicle()) stride = 0;
+        }
         if (jumped || now % 3 == 1) {
             Location eye = hunter.getEyeLocation();
             Location targetEye = player.getEyeLocation();

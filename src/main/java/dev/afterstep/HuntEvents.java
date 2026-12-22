@@ -23,6 +23,7 @@ import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.EntityTransformEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
@@ -134,8 +135,26 @@ final class HuntEvents implements Listener {
         var block = e.getClickedBlock();
         if (block.getBlockData() instanceof Openable door) {
             hunt.noise(block.getLocation(), 23, door.isOpen() ? Sound.BLOCK_WOODEN_DOOR_CLOSE : Sound.BLOCK_WOODEN_DOOR_OPEN, false);
-        } else if (block.getType().isInteractable() && block.getState(false) instanceof org.bukkit.block.Container) {
-            hunt.noise(block.getLocation(), 14, Sound.BLOCK_CHEST_OPEN, false);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void container(InventoryOpenEvent e) {
+        if (!(e.getPlayer() instanceof Player player)) return;
+        Hunt hunt = plugin.hunt(player);
+        if (hunt == null) return;
+        var inventory = e.getInventory();
+        Sound sound = switch (inventory.getType()) {
+            case CHEST -> Sound.BLOCK_CHEST_OPEN;
+            case BARREL -> Sound.BLOCK_BARREL_OPEN;
+            case SHULKER_BOX -> Sound.BLOCK_SHULKER_BOX_OPEN;
+            case ENDER_CHEST -> Sound.BLOCK_ENDER_CHEST_OPEN;
+            default -> null;
+        };
+        if (sound == null) return;
+        var source = inventory.getLocation();
+        if (source != null && player.getWorld() == source.getWorld() && source.distanceSquared(player.getLocation()) <= 64) {
+            hunt.noise(source, 14, sound, false);
         }
     }
 

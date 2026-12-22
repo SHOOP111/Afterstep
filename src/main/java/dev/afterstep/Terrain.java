@@ -101,6 +101,30 @@ final class Terrain {
                 && !(b.getBlockData() instanceof Waterlogged wet && wet.isWaterlogged());
     }
 
+    /** Return the surface carrying a footstep, including partial blocks and ledge edges. */
+    static Block footing(Location feet) {
+        final double width = 0.295;
+        double x = feet.getX(), z = feet.getZ();
+        World world = feet.getWorld();
+        int y = (int) Math.floor(feet.getY() - 0.001);
+        if (y < world.getMinHeight() || y >= world.getMaxHeight()) return null;
+        for (int bx = (int) Math.floor(x - width); bx <= (int) Math.floor(x + width); bx++) {
+            for (int bz = (int) Math.floor(z - width); bz <= (int) Math.floor(z + width); bz++) {
+                if (!world.isChunkLoaded(bx >> 4, bz >> 4)) continue;
+                for (int by = y; by >= Math.max(world.getMinHeight(), y - 1); by--) {
+                    Block support = world.getBlockAt(bx, by, bz);
+                    if (support.isEmpty() || support.isLiquid()) continue;
+                    for (BoundingBox box : support.getCollisionShape().getBoundingBoxes()) {
+                        if (Math.abs(by + box.getMaxY() - feet.getY()) > 0.025) continue;
+                        if (box.getMinX() + bx < x + width && box.getMaxX() + bx > x - width
+                                && box.getMinZ() + bz < z + width && box.getMaxZ() + bz > z - width) return support;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     // Paper exposes collision boxes in block-local space. A fence's outline, for example,
     // is shorter than its collision height. Only surfaces under a centered body count.
     private static double supportHeight(Block support) {
