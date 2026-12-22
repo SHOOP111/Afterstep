@@ -1,8 +1,20 @@
-# Afterstep 1.1.0 source review
+# Afterstep 2.0.0 source review
 
 The original source review covered the Java sources, Paper event and entity API signatures, build definitions, command permissions, configuration and packaging. Follow-up [GitHub Actions builds](https://github.com/SHOOP111/Afterstep/actions/workflows/build.yml) compile the project and run automated checks on hosted runners. The individual run summaries record test results and unit-test line coverage.
 
-## Findings and changes
+## Changes in 2.0
+
+| Area | Risk | How the implementation handles it |
+| --- | --- | --- |
+| Player profiles | Adding two tactics shifts every later row of old experience. | The reader decodes the original eight columns into the expanded table. Independent binary fixtures exercise both earlier formats. The current format also validates plan lengths, response codes, bounds, counts and a checksum. A full profile test exercises all 240 decisions, 40 plans, 20 events and 48 areas under the 16 KiB limit. |
+| Plan selection | A remembered move might bypass a cooldown or continue after its premise has disappeared. | The director masks unavailable moves on every decision. The playbook checks actual reactions, current scores and interruptions before advancing. A teleport clears active plans and traces. A cold search cannot enter a learned sequence. |
+| Prediction | Forecasts can become self-confirming or consume too much server time. | Forecasts use two reusable 24-element buffers and stop after four actions. Up to six mutations compete when varying an existing plan. Recursive backups cache the row maxima and share the original 18-update allowance. Predicted outcomes never increment samples. |
+| Changing habits | A formerly winning sequence could dominate indefinitely. | Unexpected player responses reduce plan priority. Negative outcomes reduce the priority of borrowed plans. Uncertainty, age and recent experience affect selection. A separate, reproducible reversal experiment compares an adapting playbook and a frozen one. |
+| Physical clues | A hunter moving backward could mistake its own movement for a player response. A hidden target or projectile could leave a false route. | Response windows measure the player's displacement relative to the original bearing. Route observations require sight. Teleports and lost contact interrupt recording. Clues from sound discard spatial hints. |
+| Scares and motion | A delayed sound could continue after an interruption, or repeated recalculation could produce circling. | Gesture sounds check that the performance is still active. A corner probe considers at most twelve nearby columns once per peek, retains two anchors and uses the existing path budget. The fallback works on open terrain. |
+| Inspection | A count could be confused with a win rate or an emotion. | The insights command reports observed reactions and sequences with counts. Access to another player's profile uses the existing admin and visibility checks. |
+
+## Earlier findings and changes
 
 | Area | Risk found during inspection | Change |
 | --- | --- | --- |

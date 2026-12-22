@@ -72,6 +72,8 @@ class AdaptiveBehaviorTest {
         }
         assertEquals(Suspense.Cue.MIRROR, suspense.choose(true, true, true, random));
         assertEquals(Suspense.Cue.RECEDING, suspense.choose(false, true, true, random));
+        // With equal evidence, the first stored cue wins the summary tie.
+        assertEquals("Strongest observed response · throwing its footsteps while unwatched · 24 observations", suspense.preference());
         assertEquals(Suspense.Cue.STILL, suspense.choose(false, false, true, random));
         assertNotEquals(Suspense.Cue.RECEDING, suspense.choose(false, true, false, random));
         for (int i = 0; i < 24; i++) {
@@ -79,6 +81,7 @@ class AdaptiveBehaviorTest {
             suspense.record(Suspense.slot(Suspense.Cue.SCRAPE, true), 1);
         }
         assertEquals(Suspense.Cue.SCRAPE, suspense.choose(true, true, true, random));
-        assertTrue(suspense.preference().contains("throwing its footsteps"));
+        assertEquals("Strongest observed response · scraping the ground while watched · 48 observations", suspense.preference());
+        assertEquals(Suspense.Cue.RECEDING, suspense.choose(false, true, true, random));
     }
 }
