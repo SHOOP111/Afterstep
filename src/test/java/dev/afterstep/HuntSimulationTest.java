@@ -419,4 +419,55 @@ class HuntSimulationTest {
         verify(world, never()).getBlockAt(anyInt(), anyInt(), anyInt());
         verifyNoInteractions(path);
     }
+
+    private Hunt withSavedPlan(boolean learn) throws Exception {
+        target.add(0, 0, 7);
+        Memory memory = Memory.load(player, key);
+        int away = Policy.context(9, true, false, false, true);
+        int watching = Policy.context(9, true, true, false, true);
+        for (int i = 0; i < 12; i++) {
+            memory.policy.observe(away, Tactic.SHADOW, 2, watching, 3);
+            memory.policy.observe(watching, Tactic.FEINT, 2, Policy.END, 3);
+            memory.plans.observe(away, Tactic.SHADOW, 3, Reaction.GLANCE, 0.4, false, false, true, 1);
+            memory.plans.observe(watching, Tactic.FEINT, 1, Reaction.RETREAT, 1.7, true, false, true, 1);
+        }
+        memory.save(player, key);
+        Path file = dir.resolve("learned.yml");
+        Files.writeString(file, "learning: {enabled: " + learn + ", exploration: 0}\nhunt: {darkness: false}");
+        return Hunt.create(player, hunter.clone(), Settings.load(file.toFile()), key);
+    }
+
+    @Test void savedPlanDrivesARealDirectorTransitionOnTheObservedLookBack() throws Exception {
+        Hunt hunt = withSavedPlan(true);
+        for (int tick = 1; tick <= 21; tick++) {
+            if (tick == 7) target.setYaw(180);
+            assertNull(hunt.tick(new PathBudget(1)));
+            if (tick == 1) {
+                assertTrue(hunt.status().contains("shadow"));
+                assertTrue(hunt.status().contains("plan 1/2"));
+            }
+        }
+        assertTrue(hunt.status().contains("feint"), hunt.status());
+        assertTrue(hunt.status().contains("plan 2/2"));
+        assertEquals(0, warnings, "a plan cannot bypass the opening");
+        hunt.close(Hunt.End.ESCAPED);
+        Memory saved = Memory.load(player, key);
+        assertEquals(1, saved.plans.completed());
+        assertFalse(saved.plans.active());
+        assertTrue(saved.episodes.latest().contains("escaped"));
+    }
+
+    @Test void teleportAbortsThePlanAndFrozenLearningPreservesTheProfile() throws Exception {
+        Hunt hunt = withSavedPlan(false);
+        String before = Memory.load(player, key).summary();
+        assertNull(hunt.tick(new PathBudget(1)));
+        assertTrue(hunt.status().contains("plan 1/2"));
+        hunt.teleported();
+        assertFalse(hunt.status().contains("plan "));
+        occluded = true;
+        for (int i = 0; i < 20; i++) assertNull(hunt.tick(new PathBudget(1)));
+        assertFalse(hunt.status().contains("plan "));
+        hunt.close(Hunt.End.ESCAPED);
+        assertEquals(before, Memory.load(player, key).summary());
+    }
 }

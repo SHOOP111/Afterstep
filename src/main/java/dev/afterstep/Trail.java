@@ -24,7 +24,7 @@ final class Trail {
     private int light, sensedAt, seenAt = -1000, distractedUntil;
     private boolean visible, watched, peripheral, visualClue;
     private int stareTicks;
-    private boolean interrupted;
+    private boolean interrupted, eyesVisible;
 
     Trail(Player player, Memory memory, Echoes echoes, Settings settings) {
         this.motion = memory.motion;
@@ -77,6 +77,7 @@ final class Trail {
             double range = (25 + brightness) * (player.isSneaking() ? 0.68 : 1) * (player.isInvisible() ? 0.16 : 1);
             boolean inCone = d < 4 || gaze.dot(Terrain.toward(eye, targetEye)) > -0.18;
             boolean eyes = inCone && d < range && Terrain.clear(eye, targetEye);
+            eyesVisible = eyes;
             boolean oldSight = visible;
             visible = eyes || (inCone && d < range && Terrain.clear(eye, feet.clone().add(0, player.getHeight() * 0.55, 0)));
             if (visible) {
@@ -113,7 +114,7 @@ final class Trail {
     void interrupt() {
         interrupted = true;
         resetRoute();
-        visible = watched = peripheral = false;
+        visible = watched = peripheral = eyesVisible = false;
     }
 
     private void resetRoute() {
@@ -128,7 +129,7 @@ final class Trail {
     Routes.Hint route(int now) { return visualClue && now - seenAt <= 140 ? hint : Routes.EMPTY; }
     boolean freshSight(int now) { return visible && now == seenAt; }
     Location sight() { return visible ? spot.clone() : null; }
-    double observedPitch() { return visible ? Math.toRadians(spot.getPitch()) : 0; }
+    double observedPitch() { return eyesVisible ? Math.toRadians(spot.getPitch()) : 0; }
 
     boolean noise(Husk hunter, Location source, double radius, Sound sound, boolean decoy, int now) {
         if (source.getWorld() != hunter.getWorld()) return false;

@@ -50,6 +50,24 @@ final class Adaptation {
         return (n - 2.0 * row[Reaction.STEADY.ordinal()]) / (n + 4);
     }
 
+    String tendency() {
+        double high = 0;
+        String best = "Still observing reactions.";
+        for (Tactic move : Tactic.ALL) {
+            int[] row = reactions[move.ordinal()];
+            int total = sum(row);
+            if (total < 3) continue;
+            for (Reaction reaction : Reaction.ALL) {
+                double strength = likelihood(move, reaction);
+                if (strength <= high) continue;
+                high = strength;
+                best = "After " + move.label() + " · " + reaction.description() + " in "
+                        + row[reaction.ordinal()] + "/" + total + " retained observations";
+            }
+        }
+        return best;
+    }
+
     private static int sum(int[] row) {
         int n = 0;
         for (int count : row) n += count;

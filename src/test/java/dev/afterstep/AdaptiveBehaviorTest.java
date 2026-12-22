@@ -49,6 +49,7 @@ class AdaptiveBehaviorTest {
         for (int i = 0; i < 15; i++) rates.observe(Tactic.LURE, Reaction.BAITED, 1.2);
         double stable = rates.explore(0.1);
         double before = rates.likelihood(Tactic.LURE, Reaction.BAITED);
+        assertTrue(rates.tendency().contains("turned toward the lure in 15/15"));
         for (int i = 0; i < 8; i++) rates.observe(Tactic.LURE, Reaction.STEADY, -1.2);
         assertTrue(rates.plasticity() > 1.3);
         assertTrue(rates.explore(0.1) > stable);
@@ -78,5 +79,6 @@ class AdaptiveBehaviorTest {
             suspense.record(Suspense.slot(Suspense.Cue.SCRAPE, true), 1);
         }
         assertEquals(Suspense.Cue.SCRAPE, suspense.choose(true, true, true, random));
+        assertTrue(suspense.preference().contains("throwing its footsteps"));
     }
 }

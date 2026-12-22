@@ -28,6 +28,24 @@ final class Suspense {
         return Math.clamp(Math.min((now - started) / 7.0, (29 - (now - started)) / 9.0), 0, 1);
     }
     String label() {
+        if (cue == null) return "listening";
+        return label(cue);
+    }
+
+    String preference() {
+        int best = -1;
+        double score = 0;
+        for (int i = 0; i < trials.length; i++) {
+            if (trials[i] < 3) continue;
+            double merit = effect[i] * trials[i] / (trials[i] + 3.0);
+            if (merit > score) { score = merit; best = i; }
+        }
+        if (best < 0) return "Still observing scare responses.";
+        return "Strongest observed response · " + label(CUES[best % CUES.length])
+                + (best >= CUES.length ? " while watched" : " while unwatched") + " · " + trials[best] + " observations";
+    }
+
+    private String label(Cue cue) {
         return switch (cue) {
             case STILL -> "holding still";
             case MIRROR -> "imitating your gaze";

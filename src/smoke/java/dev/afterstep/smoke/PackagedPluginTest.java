@@ -67,6 +67,16 @@ class PackagedPluginTest {
         expect(player, "afterstep memory", "0 hunts");
     }
 
+    @Test void insightsArePersonalAndLoadedFromThePackagedJar() {
+        PlayerMock scout = server.addPlayer("Scout");
+        PlayerMock guide = server.addPlayer("Guide");
+        scout.addAttachment(plugin, "afterstep.admin", false);
+        guide.addAttachment(plugin, "afterstep.admin", true);
+        expect(scout, "afterstep insights", "Learned sequences");
+        expect(scout, "haunt insights Guide", "Only administrators");
+        expect(guide, "afterstep insights Scout", "No favored sequences");
+    }
+
     @Test void badReloadIsRejectedAndSubsequentGoodReloadSucceeds() throws Exception {
         PlayerMock player = server.addPlayer("Admin");
         player.addAttachment(plugin, "afterstep.admin", true);

@@ -12,7 +12,7 @@ import org.bukkit.entity.Player;
 
 final class HuntCommand implements TabExecutor {
     private static final String ADMIN = "afterstep.admin";
-    private static final List<String> TARGETED = List.of("start", "stop", "status", "memory");
+    private static final List<String> TARGETED = List.of("start", "stop", "status", "memory", "insights");
     private final AfterstepPlugin plugin;
 
     HuntCommand(AfterstepPlugin plugin) { this.plugin = plugin; }
@@ -23,9 +23,9 @@ final class HuntCommand implements TabExecutor {
         if (sub.equals("help")) {
             if (sender instanceof Player) {
                 String start = admin || sender.hasPermission("afterstep.play") ? "start | " : "";
-                tell(sender, "/afterstep " + start + "stop | status | memory\n/afterstep on | off | forget confirm");
+                tell(sender, "/afterstep " + start + "stop | status | memory | insights\n/afterstep on | off | forget confirm");
             }
-            if (admin) tell(sender, "/afterstep start | stop | status | memory [player]\n/afterstep list | stopall | reload");
+            if (admin) tell(sender, "/afterstep start | stop | status | memory | insights [player]\n/afterstep list | stopall | reload");
             if (!admin && !(sender instanceof Player)) tell(sender, "Administrator permission required.");
             return true;
         }
@@ -70,6 +70,7 @@ final class HuntCommand implements TabExecutor {
             case "start" -> tell(sender, plugin.start(target));
             case "stop" -> tell(sender, plugin.stop(target) ? "Hunt stopped." : "No active hunt.");
             case "memory" -> tell(sender, plugin.memory(target));
+            case "insights" -> tell(sender, plugin.insights(target));
             case "status" -> tell(sender, plugin.status(target));
             default -> false;
         };
@@ -90,7 +91,7 @@ final class HuntCommand implements TabExecutor {
         var choices = new ArrayList<String>();
         if (args.length == 1) {
             choices.add("help");
-            if (admin || sender instanceof Player) choices.addAll(List.of("stop", "status", "memory"));
+            if (admin || sender instanceof Player) choices.addAll(List.of("stop", "status", "memory", "insights"));
             if (sender instanceof Player) choices.addAll(List.of("on", "off", "forget"));
             if (admin || sender.hasPermission("afterstep.play")) choices.add("start");
             if (admin) choices.addAll(List.of("list", "stopall", "reload"));

@@ -82,9 +82,39 @@ final class Playbook {
         return best == null ? "still observing" : best.plan.label();
     }
 
+    String insights() {
+        var top = skills.stream().filter(s -> s.merit(clock) > 0.12)
+                .sorted((a, b) -> Double.compare(b.merit(clock), a.merit(clock))).limit(3).toList();
+        if (top.isEmpty()) return "No favored sequences yet.";
+        var lines = new StringJoiner("\n");
+        for (Skill skill : top) {
+            String range = switch (skill.context / 8) {
+                case 0 -> "Close";
+                case 1 -> "Midrange";
+                default -> "Distant";
+            };
+            Plan plan = skill.plan;
+            StringBuilder detail = new StringBuilder(range).append(" · ").append(plan.move(0).label());
+            for (int i = 1; i < plan.length(); i++) {
+                Reaction gate = plan.after(i - 1);
+                if (gate != Reaction.UNKNOWN) detail.append(" [").append(gate.description()).append(']');
+                detail.append(" → ").append(plan.move(i).label());
+            }
+            lines.add(detail.append(" · seen ").append(skill.trials).append('×'));
+        }
+        return lines.toString();
+    }
+
     void reset() {
         count = 0;
         cancel();
+    }
+    void lostSight(boolean learn) {
+        if (learn && source != null && expected() != Reaction.UNKNOWN) {
+            source.mean *= 0.86;
+            source.last = clock;
+        }
+        reset();
     }
     void cancel() {
         active = null;

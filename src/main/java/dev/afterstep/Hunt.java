@@ -108,6 +108,7 @@ final class Hunt {
     Player player() { return player; }
     UUID bodyId() { return body.getUniqueId(); }
     String memory() { return memory.summary(); }
+    String insights() { return memory.insights(); }
     boolean resolving() { return resolving; }
     boolean delivering() { return resolving && result == null && present() && eligible(player); }
     void cancelledDamage() { if (resolving) damageCancelled = true; }

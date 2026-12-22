@@ -15,6 +15,7 @@ final class Policy {
     private final Cell[] table = new Cell[END * MOVES.length];
     // Scratch space for finite-horizon evaluation on the main thread. No block or path queries.
     private final double[] first = new double[END], second = new double[END];
+    private final double[] maxima = new double[END];
     // Ephemeral replacing traces. An escape can penalize its setup even if untried moves
     // keep the maximum value of the ending context at zero.
     private final int[] recent = new int[6];
@@ -148,7 +149,12 @@ final class Policy {
             }
             trace *= 0.54;
         }
-        if (Math.abs(best(state) - old) >= 0.005) propagate(state, depth, touched, budget);
+        if (Math.abs(best(state) - old) >= 0.005) {
+            // Refresh once after real and trace updates. A recursive correction changes only
+            // the maximum in its own row, even when the transition model is dense.
+            for (int s = 0; s < END; s++) maxima[s] = best(s);
+            propagate(state, depth, touched, budget);
+        }
         if (next == END) history = 0;
         else {
             System.arraycopy(recent, 0, recent, 1, Math.min(history, recent.length - 1));
@@ -170,7 +176,7 @@ final class Policy {
                 if (c == null || c.count[changed] == 0 || touched.get(i)) continue;
                 double target = c.mean;
                 for (int n = 0; n < END; n++) {
-                    if (c.count[n] != 0) target += DISCOUNT * c.count[n] * best(n) / c.total;
+                    if (c.count[n] != 0) target += DISCOUNT * c.count[n] * maxima[n] / c.total;
                 }
                 double delta = Math.clamp(target, -LIMIT, LIMIT) - c.q;
                 double importance = Math.abs(delta) * c.count[changed] / (c.total + 2.0);
@@ -183,12 +189,13 @@ final class Policy {
             if (winner < 0) break;
             touched.set(winner);
             int previous = winner / MOVES.length;
-            double old = best(previous);
+            double old = maxima[previous];
             Cell c = table[winner];
             c.q = Math.clamp(c.q + 0.42 * c.rate * correction, -LIMIT, LIMIT);
             replays = increment(replays);
             budget--;
-            if (Math.abs(best(previous) - old) > 0.005) {
+            maxima[previous] = best(previous);
+            if (Math.abs(maxima[previous] - old) > 0.005) {
                 budget = propagate(previous, depth - 1, touched, budget);
             }
         }

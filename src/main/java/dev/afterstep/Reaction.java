@@ -8,6 +8,18 @@ enum Reaction {
     UNKNOWN, STEADY, GLANCE, RETREAT, ADVANCE, HESITATE, BAITED;
     static final Reaction[] ALL = values();
 
+    String description() {
+        return switch (this) {
+            case UNKNOWN -> "no required reaction";
+            case STEADY -> "continued as before";
+            case GLANCE -> "turned to look";
+            case RETREAT -> "moved away";
+            case ADVANCE -> "moved closer";
+            case HESITATE -> "stopped moving";
+            case BAITED -> "turned toward the lure";
+        };
+    }
+
     static final class Window {
         private Location origin;
         private Vector away, facing;

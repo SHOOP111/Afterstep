@@ -32,6 +32,7 @@ class PlaybookTest {
     @Test void learnsSequenceAndChecksTheObservedReactionBeforeFollowingThrough() {
         example(Tactic.LURE, Reaction.BAITED, Tactic.RUSH, 1.9);
         assertEquals("lure → rush", book.favorite());
+        assertTrue(book.insights().contains("lure [turned toward the lure] → rush"));
         assertEquals(new Playbook.Choice(Tactic.LURE, 3), choose(false));
         assertEquals(Reaction.BAITED, book.expected());
         book.observe(WATCHED, Tactic.LURE, 3, Reaction.BAITED, 0.2, false, false, true, 1);

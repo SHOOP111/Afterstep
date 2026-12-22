@@ -120,6 +120,12 @@ final class Memory {
     void escaped() { escapes = Policy.increment(escapes); }
     void defeated() { defeats = Policy.increment(defeats); }
 
+    String insights() {
+        if (!writable) return summary();
+        return "Learned sequences and observed reactions\n" + plans.insights()
+                + "\n" + adaptation.tendency() + "\n" + suspense.preference();
+    }
+
     String summary() {
         if (!writable) return "Unknown or damaged memory. Learning is temporary until you forget this profile.";
         return encounters + " hunts · " + strikes + " hits · " + escapes + " escapes · " + defeats + " hunters slain\n"

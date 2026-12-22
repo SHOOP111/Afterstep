@@ -121,6 +121,11 @@ public final class AfterstepPlugin extends JavaPlugin {
         return hunt == null ? Memory.load(player, profile).summary() : hunt.memory();
     }
 
+    String insights(Player player) {
+        Hunt hunt = hunt(player);
+        return hunt == null ? Memory.load(player, profile).insights() : hunt.insights();
+    }
+
     void forget(Player player) {
         stop(player);
         player.getPersistentDataContainer().remove(profile);

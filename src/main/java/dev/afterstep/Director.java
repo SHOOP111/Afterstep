@@ -50,7 +50,7 @@ final class Director {
         caution *= 0.995;
         if (!trail.visible()) {
             reaction.clear();
-            if (hadSight) memory.plans.reset();
+            if (hadSight) memory.plans.lostSight(settings.learning());
             if (tactic == Tactic.FADE && hadSight && now - since >= 10) withdrew = true;
         } else if (trail.freshSight(now) && reaction.active()) {
             reaction.see(trail.sight(), trail.facing(), watched, now);
@@ -247,7 +247,7 @@ final class Director {
             score += 0.16;
         }
         if (sawTarget && trail.visible() && !trail.peripheral() && end < 6) score += 0.33;
-        if (tactic == Tactic.FEINT && startedWatched && !trail.watched()) score += 0.35;
+        if (tactic == Tactic.FEINT && startedWatched && trail.visible() && !trail.watched()) score += 0.35;
         if (tactic == Tactic.RUSH && reward <= 0 && end > 4) score -= 0.34;
         if (tactic != Tactic.RUSH && tactic != Tactic.FEINT) score -= 0.22 * exposure;
         if (!sawTarget && trail.age(now) > 50) score -= 0.18;
