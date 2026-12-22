@@ -69,6 +69,7 @@ class HuntSimulationTest {
         var server = MockBukkit.mock(new HuntServer());
         var data = server.addPlayer("Subject").getPersistentDataContainer();
         world = mock(World.class);
+        when(world.getUID()).thenReturn(UUID.randomUUID());
         WorldBorder border = mock(WorldBorder.class);
         when(world.getWorldBorder()).thenReturn(border);
         when(border.isInside(any(Location.class))).thenReturn(true);
@@ -268,7 +269,8 @@ class HuntSimulationTest {
         Memory memory = Memory.load(player, key);
         Path config = dir.resolve("trail.yml");
         Files.writeString(config, "hunt: {echoes: false}");
-        Trail trail = new Trail(player, memory, new Echoes(player, Settings.load(config.toFile())), true);
+        Settings settings = Settings.load(config.toFile());
+        Trail trail = new Trail(player, memory, new Echoes(player, settings), settings);
         Vector gaze = new Vector(0, 0, 1);
         for (int now = 1; now <= 31; now++) {
             target.add(0, 0, 0.18);

@@ -25,6 +25,7 @@ final class Puppet {
 
     private final Spring hips = new Spring(), chest = new Spring(), head = new Spring();
     private final Spring lean = new Spring(), pitch = new Spring(), cant = new Spring(), jaw = new Spring();
+    private final Spring listening = new Spring(), tilt = new Spring();
     private final Spring leftWrist = new Spring(), rightWrist = new Spring();
     private final Gait gait = new Gait();
     private final Vector velocity = new Vector();
@@ -69,19 +70,22 @@ final class Puppet {
         double aim = Terrain.yaw(locked == null ? Terrain.toward(here, cue) : locked);
         double strideYaw = speed > 0.043 && locked == null ? Terrain.yaw(velocity) : aim;
         boolean rush = brain.charging(now);
+        double gestureWeight = locked != null || door.active() ? 0 : brain.suspense().gesture(now);
+        listening.approach(gestureWeight, 0.21, 0.57);
+        tilt.approach(brain.suspense().mirror() * gestureWeight, 0.24, 0.56);
         double scan = locked != null || door.active() ? 0 : trail.age(now) > 42
                 ? Math.sin(phase * 0.52) * 1.17 : Math.sin(phase * 0.31) * 0.045;
         double turn = Terrain.wrap(aim + scan - strideYaw);
         // Backpedal on a feint without snapping the neck through 180 degrees.
-        if (brain.tactic() == Tactic.FEINT && Math.abs(turn) > 2.1) strideYaw = aim;
+        if ((brain.tactic() == Tactic.FEINT || brain.tactic() == Tactic.FADE) && Math.abs(turn) > 2.1) strideYaw = aim;
         hips.angle(strideYaw, 0.16, 0.58);
         chest.angle(hips.value + Math.clamp(Terrain.wrap(aim - hips.value), -0.85, 0.85) * 0.58
                 - windup * 0.38 + swipe * 0.57, 0.23, 0.59);
         head.angle(chest.value + Math.clamp(Terrain.wrap(aim + scan - chest.value), -1.38, 1.38), 0.36, 0.56);
         double vertical = Math.atan2(here.getY() - cue.getY() + (door.active() ? 1.83 : 0.26), Math.max(1, distance));
-        pitch.approach(Math.clamp(vertical, -0.65, 0.8) + Math.sin(phase) * 0.046, 0.22, 0.61);
+        pitch.approach(Math.clamp(vertical + tilt.value, -0.65, 0.8) + Math.sin(phase) * 0.046, 0.22, 0.61);
         double stare = Math.clamp(trail.stareTicks() / 18.0, 0, 1);
-        cant.approach(stare * (0.39 + 0.12 * Math.sin(phase * 0.47)) * brain.side()
+        cant.approach((stare * (0.39 + 0.12 * Math.sin(phase * 0.47)) + 0.19 * listening.value) * brain.side()
                 + Math.sin(0.7 * phase) * 0.07, 0.18, 0.65);
         jaw.approach(rush || locked != null ? 0.135 : 0.015 + 0.018 * Math.sin(phase * 1.3) + stare * 0.04, 0.28, 0.58);
         lean.approach(Math.min(0.38, speed * 1.1) + swipe * 0.3 - windup * 0.17
@@ -104,7 +108,7 @@ final class Puppet {
     }
 
     private void pose(Vector forward, Vector left, Vector right, double windup, double swipe, boolean rush, double aim) {
-        double breath = 0.024 * Math.sin(phase) + 0.008 * Math.sin(phase * 2.22);
+        double breath = (0.024 * Math.sin(phase) + 0.008 * Math.sin(phase * 2.22)) * (1 - listening.value * 0.85);
         double sway = Math.clamp((left.dot(forward) - right.dot(forward)) * 0.095, -0.09, 0.09);
         double lift = Math.clamp(Math.max(left.getY(), right.getY()) - 0.08, 0, 0.25);
         Quaternionf lower = rotation(hips.value, 0, sway);
@@ -153,11 +157,12 @@ final class Puppet {
         double draw = left ? windup * 0.24 : windup;
         double strike = left ? swipe * 0.35 : swipe;
         double tap = left ? knock : 0;
-        double rest = 0.04 * Math.sin(phase + side) + swing;
+        double listen = side == brain.side() ? Math.max(0, listening.value) : 0;
+        double rest = 0.04 * Math.sin(phase + side) + swing + listen * 0.33;
         Quaternionf arms = rotation(aim, 0, -0.05 * side);
         Vector wrist = offset(shoulder, arms, x * (0.077 + draw * 0.36),
                 -0.889 + 0.15 * Math.abs(swing) + 0.77 * draw + 0.72 * strike + (rush ? 0.13 : 0)
-                        + Math.min(0.76, tap * 1.4),
+                        + Math.min(0.76, tap * 1.4) + listen * 0.61,
                 rest + 0.09 - draw * 0.31 + strike * 0.91 + tap * 0.8);
         wrist = Gait.limitReach(shoulder, wrist, 1.01);
         Vector pole = Terrain.turn(forward, side * 2.65);

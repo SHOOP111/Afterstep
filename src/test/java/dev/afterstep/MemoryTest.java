@@ -2,7 +2,9 @@ package dev.afterstep;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.util.Arrays;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.util.zip.CRC32;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
@@ -12,6 +14,8 @@ import org.bukkit.util.Vector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.MockBukkit;
 
 class MemoryTest {
@@ -42,29 +46,54 @@ class MemoryTest {
         assertTrue(Memory.load(MockBukkit.getMock().addPlayer("Other"), key).summary().startsWith("0 hunts"));
     }
 
-    @Test void versionOneCanBeReadAndUpgradedWithoutLosingStatistics() {
-        Memory memory = Memory.load(player, key);
-        memory.begin();
-        memory.struck();
-        memory.policy.observe(3, Tactic.RUSH, 0.9, Policy.END, 4);
-        memory.save(player, key);
-        byte[] v2 = data.get(key, PersistentDataType.BYTE_ARRAY);
-        // The two dodge estimates (12 bytes each) and checksum were added in version 2.
-        byte[] legacy = Arrays.copyOf(v2, v2.length - 28);
-        legacy[0] = 1;
+    // Reproduce the previous wire layouts independently of the new serializer. The populated
+    // last slot catches accidental row shifts after adding two columns to the policy.
+    private byte[] legacy(int format) throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        try (var out = new DataOutputStream(bytes)) {
+            out.writeByte(format);
+            for (int v : new int[]{5, 3, 2, 1, 6, 4}) out.writeInt(v);
+            for (int i = 0; i < 191; i++) out.writeBoolean(false);
+            out.writeBoolean(true);
+            out.writeInt(6);
+            for (float f : new float[]{1.3f, 0.45f, 0.1f, 0.33f}) out.writeFloat(f);
+            out.write(new byte[24]);
+            out.writeByte(6);
+            out.write(new byte[4 + 71 * 5 + 4 + 32]);
+            if (format == 2) {
+                out.writeInt(4);
+                out.write(new byte[20]);
+                CRC32 crc = new CRC32();
+                crc.update(bytes.toByteArray());
+                out.writeInt((int) crc.getValue());
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    @ParameterizedTest @ValueSource(ints = {1, 2})
+    void oldProfilesUpgradeWithoutShiftingTacticColumns(int version) throws Exception {
+        byte[] legacy = legacy(version);
         data.set(key, PersistentDataType.BYTE_ARRAY, legacy);
         Memory old = Memory.load(player, key);
-        assertEquals(memory.summary(), old.summary());
-        assertEquals(1, old.policy.samples(3, Tactic.RUSH));
+        assertTrue(old.summary().contains("5 hunts"));
+        assertEquals(6, old.policy.samples(23, Tactic.AMBUSH));
+        assertEquals(0, old.policy.samples(23, Tactic.PEEK));
+        assertEquals(version == 2 ? 4 : 0, old.dodge.observations());
+        old.policy.observe(23, Tactic.FADE, 0.9, Policy.END, 4);
         old.save(player, key);
-        assertArrayEquals(v2, data.get(key, PersistentDataType.BYTE_ARRAY));
+        assertEquals(3, data.get(key, PersistentDataType.BYTE_ARRAY)[0]);
+        Memory upgraded = Memory.load(player, key);
+        assertEquals(old.summary(), upgraded.summary());
+        assertEquals(1, upgraded.policy.samples(23, Tactic.FADE));
+        assertEquals(6, upgraded.policy.samples(23, Tactic.AMBUSH));
     }
 
     @Test void unknownCorruptAndTruncatedDataAreNeverOverwritten() {
         Memory.load(player, key).save(player, key);
         byte[] damaged = data.get(key, PersistentDataType.BYTE_ARRAY);
         damaged[4] ^= 1;
-        for (byte[] payload : new byte[][]{damaged, {}, {3}, {1, 0}, new byte[16385]}) {
+        for (byte[] payload : new byte[][]{damaged, {}, {4}, {3}, {1, 0}, new byte[16385]}) {
             data.set(key, PersistentDataType.BYTE_ARRAY, payload);
             Memory temp = Memory.load(player, key);
             assertTrue(temp.summary().contains("temporary"));
@@ -82,8 +111,24 @@ class MemoryTest {
         for (int state = 0; state < Policy.END; state++) {
             for (Tactic tactic : Tactic.values()) memory.policy.observe(state, tactic, 0.3, Policy.END, 0);
         }
+        for (int i = 0; i < 150; i++) {
+            Tactic move = Tactic.ALL[i % Tactic.ALL.length];
+            memory.plans.observe(i % 24, move, i % 4, Reaction.RETREAT, 1.2, false, false, true, 1);
+            memory.episodes.observe(i % 24, move, Reaction.RETREAT, Episodes.Event.HIT, 1.3, true);
+            memory.routes.defended(new Location(player.getWorld(), i * 15, 64, 0), i * 50);
+            memory.adaptation.observe(move, Reaction.RETREAT, 1.2);
+            memory.suspense.record(i % 10, 0.8);
+        }
+        assertEquals(Playbook.LIMIT, memory.plans.size());
+        assertEquals(Routes.LIMIT, memory.routes.size());
+        assertEquals(20, memory.episodes.size());
         memory.save(player, key);
         assertTrue(data.get(key, PersistentDataType.BYTE_ARRAY).length <= 16384);
-        assertEquals(memory.policy.decisions(), Memory.load(player, key).policy.decisions());
+        Memory copy = Memory.load(player, key);
+        assertEquals(memory.policy.decisions(), copy.policy.decisions());
+        assertEquals(memory.summary(), copy.summary());
+        assertEquals(Playbook.LIMIT, copy.plans.size());
+        assertTrue(copy.adaptation.likelihood(Tactic.PEEK, Reaction.RETREAT) > 0.5);
+        assertFalse(copy.plans.active());
     }
 }

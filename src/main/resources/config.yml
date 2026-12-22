@@ -25,6 +25,8 @@ hunt:
   echoes: true
   # Pause and knock at a closed door on the trail. The door stays intact.
   knock: true
+  # Adaptive gestures, silences and isolated sounds. Strike warnings are independent.
+  suspense: true
   # Total volume for the hunter's custom sounds. Set to 0 for silence.
   volume: 0.80
   # Up to one brief darkness pulse per cooldown on a close reveal.
@@ -34,8 +36,12 @@ hunt:
 learning:
   # Disabling learning freezes existing memory. /afterstep forget confirm clears it.
   enabled: true
-  # Frequency of deliberate experiments with other tactics.
+  # Base exploration probability. The hunter adjusts this as outcomes change. Zero stays zero.
   exploration: 0.10
+  # Learn, rehearse and vary short plans across hunts.
+  strategies: true
+  # Remember coarse, world-specific route fingerprints and observed exits.
+  routes: true
   # Maximum depth of credit propagation after a decision, from 0 to 6.
   planning-depth: 4
 

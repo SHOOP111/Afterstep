@@ -32,6 +32,7 @@ class SettingsTest {
             assertEquals(4800, settings.duration());
             assertEquals(640, settings.loseAfter());
             assertEquals(4, settings.depth());
+            assertTrue(settings.suspense() && settings.routes() && settings.strategies());
             assertEquals(4, settings.pathBudget());
             assertEquals(2, settings.frameTicks());
         }
@@ -57,7 +58,8 @@ class SettingsTest {
             "hunt: {demage: 4}", "natural: {worlds: world}", "natural: {worlds: [' ']}",
             "hunt: {speed: .NaN}", "hunt: {health: .inf}", "hunt: {max-active: 1.2}",
             "hunt: {damage: -1}", "performance: {paths-per-tick: 0}", "performance: {pose-interval: 6}",
-            "learning: {planning-depth: 7}", "natural: {chance: 1.1}"})
+            "learning: {planning-depth: 7}", "natural: {chance: 1.1}", "learning: {routes: 'true'}",
+            "hunt: {suspense: 1}", "learning: {strategies: 0}"})
     void invalidValuesFailBeforeReload(String yaml) {
         assertThrows(IllegalArgumentException.class, () -> load(yaml));
     }

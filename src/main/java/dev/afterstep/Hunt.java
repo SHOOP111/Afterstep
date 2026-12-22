@@ -98,8 +98,8 @@ final class Hunt {
         this.key = key;
         memory = Memory.load(player, key);
         echoes = new Echoes(player, settings);
-        trail = new Trail(player, memory, echoes, settings.learning());
-        brain = new Director(settings, memory.policy, trail, echoes);
+        trail = new Trail(player, memory, echoes, settings);
+        brain = new Director(settings, memory, trail, echoes);
         navigation = new Navigation(body, trail, brain, settings.speed());
         puppet = new Puppet(body.getLocation(), echoes, trail, brain, settings.frameTicks());
         if (settings.learning()) memory.begin();
@@ -114,6 +114,7 @@ final class Hunt {
     void teleported() {
         tracked = false;
         trail.interrupt();
+        brain.interrupt(age);
     }
 
     boolean ready() { return present() && puppet.valid(); }
@@ -124,11 +125,13 @@ final class Hunt {
 
     String status() {
         String tactic = brain.tactic() == null ? "listening" : brain.tactic().label();
+        if (memory.suspense.holding()) tactic = memory.suspense.label();
         if (brain.searching()) tactic = trail.diverted(age) ? "investigating a sound" : "searching";
         if (brain.door().active()) tactic = "knocking";
         String contact = trail.visible() ? "in sight" : "last clue " + trail.age(age) / 20 + "s ago";
         return player.getName() + " · " + tactic + " · " + contact + " · "
-                + (int) Math.ceil(body.getHealth()) + " HP · " + (settings.duration() - age) / 20 + "s left";
+                + (int) Math.ceil(body.getHealth()) + " HP · " + (settings.duration() - age) / 20 + "s left"
+                + memory.plans.progress();
     }
 
     void noise(Location location, double radius, Sound sound, boolean decoy) {
@@ -174,7 +177,8 @@ final class Hunt {
         }
         if (!present()) return End.CANCELLED;
         echoes.tick(here, age, trail.watched(), brain.charging(age),
-                brain.door().active() || brain.tactic() == Tactic.LURE || brain.tactic() == Tactic.AMBUSH);
+                brain.door().active() || brain.tactic() == Tactic.LURE || brain.tactic() == Tactic.AMBUSH,
+                memory.suspense);
         if (!closed && settings.learning() && age % 600 == 0) memory.save(player, key);
         return result;
     }

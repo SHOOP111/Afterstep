@@ -2,6 +2,7 @@ package dev.afterstep;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.DataInput;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -12,11 +13,17 @@ import org.bukkit.persistence.PersistentDataType;
 
 /** Small versioned snapshots in the player's own save data. All access stays on the server thread. */
 final class Memory {
-    private static final int FORMAT = 2;
+    private static final int FORMAT = 3;
+    static final int MAX_BYTES = 16384;
     final Policy policy = new Policy();
     final MotionModel motion = new MotionModel();
     final Attention attention = new Attention();
     final DodgeModel dodge = new DodgeModel();
+    final Adaptation adaptation = new Adaptation();
+    final Playbook plans = new Playbook();
+    final Episodes episodes = new Episodes();
+    final Routes routes = new Routes();
+    final Suspense suspense = new Suspense();
     private boolean writable = true;
     private int encounters, strikes, escapes, defeats;
 
@@ -26,21 +33,26 @@ final class Memory {
         if (!data.has(key)) return memory;
         if (!data.has(key, PersistentDataType.BYTE_ARRAY)) return temporary();
         byte[] raw = data.get(key, PersistentDataType.BYTE_ARRAY);
-        if (raw == null || raw.length > 16384) return temporary();
+        if (raw == null || raw.length > MAX_BYTES) return temporary();
         try (var in = new DataInputStream(new ByteArrayInputStream(raw))) {
             int version = in.readUnsignedByte();
-            if (version != 1 && version != FORMAT) return temporary();
+            if (version < 1 || version > FORMAT) return temporary();
             memory.encounters = nonnegative(in.readInt());
             memory.strikes = nonnegative(in.readInt());
             memory.escapes = nonnegative(in.readInt());
             memory.defeats = nonnegative(in.readInt());
-            memory.policy.read(in);
+            memory.policy.read(in, version < 3 ? Tactic.LEGACY_COUNT : Tactic.ALL.length);
             memory.motion.read(in);
             memory.attention.read(in);
-            if (version == FORMAT) {
-                memory.dodge.read(in);
-                if (in.readInt() != checksum(raw, raw.length - Integer.BYTES)) return temporary();
+            if (version >= 2) memory.dodge.read(in);
+            if (version >= 3) {
+                memory.adaptation.read(in);
+                memory.plans.read(in);
+                memory.episodes.read(in);
+                memory.routes.read(in);
+                memory.suspense.read(in);
             }
+            if (version >= 2 && in.readInt() != checksum(raw, raw.length - Integer.BYTES)) return temporary();
             if (in.available() != 0) throw new IOException("Unexpected memory data");
             return memory;
         } catch (IOException ignored) {
@@ -74,11 +86,23 @@ final class Memory {
             motion.write(out);
             attention.write(out);
             dodge.write(out);
+            adaptation.write(out);
+            plans.write(out);
+            episodes.write(out);
+            routes.write(out);
+            suspense.write(out);
             out.writeInt(checksum(bytes.toByteArray(), bytes.size()));
         } catch (IOException ex) {
             throw new IllegalStateException("Could not serialize hunter memory", ex);
         }
+        if (bytes.size() > MAX_BYTES) throw new IllegalStateException("Hunter memory exceeds size limit");
         player.getPersistentDataContainer().set(key, PersistentDataType.BYTE_ARRAY, bytes.toByteArray());
+    }
+
+    static int index(DataInput in, int limit) throws IOException {
+        int n = in.readUnsignedByte();
+        if (n >= limit) throw new IOException("Invalid memory index");
+        return n;
     }
 
     static int nonnegative(int n) throws IOException {
@@ -102,6 +126,12 @@ final class Memory {
                 + motion.observations() + " movements · " + attention.checks() + " glances · "
                 + dodge.observations() + " swing responses\n"
                 + policy.decisions() + " decisions · " + policy.replays()
-                + " recursive updates\nMost successful approach · " + policy.strongest();
+                + " recursive updates\nMost successful approach · " + policy.strongest()
+                + "\n" + plans.size() + " plans · " + plans.completed() + "/" + plans.attempted()
+                + " followed through · " + plans.variants() + " variations tried"
+                + "\nPreferred sequence · " + plans.favorite()
+                + "\n" + routes.size() + " areas · " + suspense.performances() + " observed scare responses · "
+                + Math.round(adaptation.plasticity() * 100) + "% learning rate multiplier"
+                + "\nLast significant event · " + episodes.latest();
     }
 }

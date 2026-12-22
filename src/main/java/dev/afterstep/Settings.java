@@ -15,7 +15,8 @@ record Settings(boolean natural, Set<String> worlds, double chance, int interval
                 int cooldown, int maxLight, boolean caves, int maxActive, int duration, int loseAfter,
                 double health, double damage, double speed, float volume, boolean darkness,
                 int darkCooldown, boolean learning, double exploration, int depth,
-                int pathBudget, int frameTicks, boolean lunge, boolean echoes, boolean knock) {
+                int pathBudget, int frameTicks, boolean lunge, boolean echoes, boolean knock,
+                boolean suspense, boolean routes, boolean strategies) {
 
     // Parse a detached configuration. Invalid YAML must never silently turn natural hunts back on.
     static Settings load(File file) throws IOException, InvalidConfigurationException {
@@ -25,8 +26,8 @@ record Settings(boolean natural, Set<String> worlds, double chance, int interval
         checkKeys(c, "", Set.of("natural", "hunt", "learning", "performance"));
         checkKeys(c, "natural", Set.of("worlds", "enabled", "chance", "interval", "join-grace", "cooldown", "max-light", "caves-by-day"));
         checkKeys(c, "hunt", Set.of("max-active", "duration", "lose-trail-after", "health", "damage", "speed", "lunge",
-                "echoes", "knock", "volume", "darkness", "darkness-cooldown"));
-        checkKeys(c, "learning", Set.of("enabled", "exploration", "planning-depth"));
+                "echoes", "knock", "volume", "darkness", "darkness-cooldown", "suspense"));
+        checkKeys(c, "learning", Set.of("enabled", "exploration", "planning-depth", "routes", "strategies"));
         checkKeys(c, "performance", Set.of("paths-per-tick", "pose-interval"));
         Set<String> worlds = new LinkedHashSet<>();
         Object configured = c.get("natural.worlds", List.of());
@@ -51,7 +52,8 @@ record Settings(boolean natural, Set<String> worlds, double chance, int interval
                 integer(c, "learning.planning-depth", 4, 0, 6),
                 integer(c, "performance.paths-per-tick", 4, 1, 24),
                 integer(c, "performance.pose-interval", 2, 1, 5),
-                flag(c, "hunt.lunge", true), flag(c, "hunt.echoes", true), flag(c, "hunt.knock", true));
+                flag(c, "hunt.lunge", true), flag(c, "hunt.echoes", true), flag(c, "hunt.knock", true),
+                flag(c, "hunt.suspense", true), flag(c, "learning.routes", true), flag(c, "learning.strategies", true));
     }
 
     boolean naturalLocation(Player player) {

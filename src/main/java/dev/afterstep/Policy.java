@@ -13,6 +13,8 @@ final class Policy {
     private static final double DISCOUNT = 0.76;
     private static final double LIMIT = 6;
     private final Cell[] table = new Cell[END * MOVES.length];
+    // Scratch space for finite-horizon evaluation on the main thread. No block or path queries.
+    private final double[] first = new double[END], second = new double[END];
     // Ephemeral replacing traces. An escape can penalize its setup even if untried moves
     // keep the maximum value of the ending context at zero.
     private final int[] recent = new int[6];
@@ -43,6 +45,45 @@ final class Policy {
     int decisions() { return decisions; }
     int replays() { return replays; }
 
+    void interrupt() { history = 0; }
+
+    /** Predict a discounted return for an ordered plan. Unseen branches and terminal mass stop
+     * here. Uncertain predictions lose weight at each step and never become training samples. */
+    double forecast(int start, Playbook.Plan plan) {
+        double[] current = first, next = second;
+        java.util.Arrays.fill(current, 0);
+        current[start] = 1;
+        double value = 0;
+        for (int t = 0; t < plan.length(); t++) {
+            java.util.Arrays.fill(next, 0);
+            Tactic action = plan.move(t);
+            double mass = 0;
+            for (int s = 0; s < END; s++) {
+                if (current[s] < 0.0001) continue;
+                if (!action.plausible(s)) {
+                    value -= current[s] * 0.36;
+                    continue;
+                }
+                Cell c = table[index(s, action)];
+                if (c == null) continue;
+                double unit = current[s] / (c.total + 1.5);
+                value += unit * c.total * c.mean;
+                if (t + 1 == plan.length()) continue;
+                for (int n = 0; n < END; n++) {
+                    if (c.count[n] == 0) continue;
+                    double p = DISCOUNT * unit * c.count[n];
+                    next[n] += p;
+                    mass += p;
+                }
+            }
+            if (mass < 0.002) break;
+            double[] swap = current;
+            current = next;
+            next = swap;
+        }
+        return value;
+    }
+
     String strongest() {
         double best = 0;
         String result = "still observing";
@@ -70,6 +111,10 @@ final class Policy {
     }
 
     void observe(int state, Tactic move, double reward, int next, int depth) {
+        observe(state, move, reward, next, depth, 1);
+    }
+
+    void observe(int state, Tactic move, double reward, int next, int depth, double plasticity) {
         int i = index(state, move);
         Cell cell = table[i];
         if (cell == null) table[i] = cell = new Cell();
@@ -81,9 +126,12 @@ final class Policy {
         double agreement = Math.tanh(error) * cell.trend;
         cell.rate = Math.clamp(cell.rate * Math.exp(0.35 * agreement) + 0.008 * (0.25 - cell.rate), 0.09, 0.55);
         cell.trend = 0.64 * cell.trend + 0.36 * Math.tanh(error);
-        cell.q = Math.clamp(cell.q + cell.rate * error, -LIMIT, LIMIT);
+        cell.q = Math.clamp(cell.q + Math.min(0.75, cell.rate * plasticity) * error, -LIMIT, LIMIT);
         cell.record(reward, next);
-        if (depth == 0) return;
+        if (depth == 0) {
+            history = 0;
+            return;
+        }
         BitSet touched = new BitSet(table.length);
         touched.set(i);
         BitSet traced = (BitSet) touched.clone();
@@ -183,9 +231,14 @@ final class Policy {
     }
 
     void read(DataInput in) throws IOException {
+        read(in, MOVES.length);
+    }
+
+    void read(DataInput in, int columns) throws IOException {
         decisions = Memory.nonnegative(in.readInt());
         replays = Memory.nonnegative(in.readInt());
-        for (int i = 0; i < table.length; i++) {
+        for (int slot = 0; slot < END * columns; slot++) {
+            int i = index(slot / columns, MOVES[slot % columns]);
             int present = in.readUnsignedByte();
             if (present == 0) continue;
             if (present != 1) throw new IOException("Invalid policy marker");

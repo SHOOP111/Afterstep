@@ -15,7 +15,7 @@ import org.bukkit.util.Vector;
 /** Everything is local to one encounter, including the delayed sounds. */
 final class Echoes {
     private record Sample(Sound sound, int when) {}
-    private record Cue(int when, Location origin, Sound sound, float gain, float pitch) {}
+    private record Cue(int when, Location origin, Sound sound, float gain, float pitch, boolean performance) {}
     private final ArrayDeque<Sample> past = new ArrayDeque<>(5);
     private final PriorityQueue<Cue> pending = new PriorityQueue<>(Comparator.comparingInt(Cue::when));
     private final Player listener;
@@ -70,24 +70,51 @@ final class Echoes {
         queue(when + 19, point, Sound.BLOCK_SCULK_SENSOR_CLICKING_STOP, 0.42f, 0.53f);
     }
 
-    void tick(Location body, int now, boolean watched, boolean charging, boolean hiding) {
+    void perform(Suspense.Cue cue, Location body, Vector away, int now) {
+        switch (cue) {
+            case STILL, MIRROR -> { }
+            case EXHALE -> {
+                play(body, Sound.ENTITY_FOX_SNIFF, 0.69f, 0.51f);
+                queueGesture(now + 9, body, Sound.BLOCK_SOUL_SAND_BREAK, 0.39f, 0.67f);
+            }
+            case SCRAPE -> {
+                play(body, Sound.BLOCK_GRAVEL_STEP, 0.61f, 0.52f);
+                queueGesture(now + 5, body, Sound.BLOCK_SCULK_BREAK, 0.41f, 0.65f);
+            }
+            case RECEDING -> {
+                Sound sound = footfall != null ? footfall : Sound.BLOCK_GRAVEL_STEP;
+                for (int i = 0; i < 3; i++) {
+                    Location at = body.clone().add(away.clone().multiply(1.3 * i));
+                    queueGesture(now + 1 + i * 9, at, sound, 0.78f - i * 0.14f, 0.74f + i * 0.05f);
+                }
+            }
+        }
+    }
+
+    private void queueGesture(int tick, Location at, Sound sound, float gain, float pitch) {
+        if (pending.size() < 24) pending.add(new Cue(tick, at.clone(), sound, gain, pitch, true));
+    }
+
+    void tick(Location body, int now, boolean watched, boolean charging, boolean hiding, Suspense suspense) {
         while (!pending.isEmpty() && pending.peek().when <= now) {
             Cue c = pending.remove();
+            if (c.performance && !suspense.holding()) continue;
             play(c.origin, c.sound, c.gain, c.pitch);
         }
+        boolean quiet = suspense.quiet(now) && !charging;
         double distance = listener.getLocation().distance(body);
         // Leave an extra step hanging in the silence when a long walk abruptly stops.
-        if (footfall != null && now - lastFootfall == 17 && consecutiveSteps >= 3 && !watched && !charging
+        if (!quiet && footfall != null && now - lastFootfall == 17 && consecutiveSteps >= 3 && !watched && !charging
                 && distance > 5 && distance < 18 && now >= nextCopy && pending.isEmpty()) {
             play(body, footfall, 0.83f, 0.88f);
             nextCopy = now + ThreadLocalRandom.current().nextInt(230, 420);
         }
-        if (now >= nextBreath && !hiding && distance < 15) {
+        if (!quiet && now >= nextBreath && !hiding && distance < 15) {
             play(body, Sound.ENTITY_FOX_SNIFF, 0.49f, 0.52f);
             if (distance < 8) queue(now + 6, body, Sound.BLOCK_SCULK_BREAK, 0.23f, 0.57f);
             nextBreath = now + ThreadLocalRandom.current().nextInt(80, 192);
         }
-        if (now >= nextBeat && distance < 10 && (charging || (!watched && distance < 5))) {
+        if (!quiet && now >= nextBeat && distance < 10 && (charging || (!watched && distance < 5))) {
             play(listener.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 0.29f, charging ? 1.34f : 0.87f);
             nextBeat = now + (charging ? 21 : 37);
         }
@@ -128,6 +155,6 @@ final class Echoes {
     }
 
     private void queue(int tick, Location at, Sound sound, float volume, float pitch) {
-        if (pending.size() < 24) pending.add(new Cue(tick, at.clone(), sound, volume, pitch));
+        if (pending.size() < 24) pending.add(new Cue(tick, at.clone(), sound, volume, pitch, false));
     }
 }
