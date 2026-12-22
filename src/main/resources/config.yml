@@ -1,0 +1,46 @@
+# Durations use seconds unless marked in ticks. Sound volume is a multiplier.
+natural:
+  enabled: true
+  # Empty means all normal overworlds. Set exact world names to override this.
+  worlds: []
+  chance: 0.24
+  interval: 40
+  join-grace: 100
+  cooldown: 900
+  max-light: 7
+  # Underground hunts can start in daylight when no sky light reaches the player.
+  caves-by-day: true
+
+hunt:
+  max-active: 3
+  duration: 240
+  lose-trail-after: 32
+  health: 36.0
+  # Damage in health points before armor. Set to 0 for a harmless scare.
+  damage: 6.0
+  speed: 1.0
+  # Allow a short physical step at the end of a charge.
+  lunge: true
+  # Mimicked footsteps and the lure tactic. Ordinary movement still makes sound.
+  echoes: true
+  # Pause and knock at a closed door on the trail. The door stays intact.
+  knock: true
+  # Total volume for the hunter's custom sounds. Set to 0 for silence.
+  volume: 0.80
+  # Up to one brief darkness pulse per cooldown on a close reveal.
+  darkness: true
+  darkness-cooldown: 50
+
+learning:
+  # Disabling learning freezes existing memory. /afterstep forget confirm clears it.
+  enabled: true
+  # Frequency of deliberate experiments with other tactics.
+  exploration: 0.10
+  # Maximum depth of credit propagation after a decision, from 0 to 6.
+  planning-depth: 4
+
+performance:
+  # Shared limit on native path searches in a server tick, from 1 to 24.
+  paths-per-tick: 4
+  # Ticks per nearby pose update, from 1 to 5. More ticks lower display traffic.
+  pose-interval: 2

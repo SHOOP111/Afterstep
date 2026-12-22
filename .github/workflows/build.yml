@@ -1,0 +1,92 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: afterstep-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    name: Java 21 · Paper 1.21.4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          validate-wrappers: true
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Compile, run unit tests and load the packaged plugin
+        run: ./gradlew --no-daemon --console=plain --stacktrace --continue clean build
+      - name: Summarize results and reject missing or skipped tests
+        if: always()
+        run: python3 .github/scripts/test_summary.py
+      - name: Upload JUnit and JaCoCo reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports
+          path: |
+            build/reports/
+            build/test-results/**/*.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Prepare plugin and SHA-256 checksum
+        run: |
+          cd build/libs
+          jars=(Afterstep-*.jar)
+          [[ ${#jars[@]} -eq 1 && -s "${jars[0]}" ]]
+          jar --list --file "${jars[0]}"
+          sha256sum "${jars[0]}" | tee "${jars[0]}.sha256"
+      - name: Upload tested JAR
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Afterstep
+          path: |
+            build/libs/Afterstep-*.jar
+            build/libs/Afterstep-*.jar.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish tested JAR
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Afterstep
+          path: release
+      - name: Match the version, verify the checksum and publish
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          jar="Afterstep-${GITHUB_REF_NAME#v}.jar"
+          [[ -s "$jar" && -s "$jar.sha256" ]]
+          sha256sum --check "$jar.sha256"
+          gh release create "$GITHUB_REF_NAME" "$jar" "$jar.sha256" --verify-tag \
+            --title "Afterstep ${GITHUB_REF_NAME#v}" \
+            --notes "Install **$jar** in the plugins folder on Paper 1.21.4 with Java 21. The included SHA-256 file identifies this build. [Build and test results]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) include unit tests and a MockBukkit smoke test of this JAR. Live gameplay has not been verified."

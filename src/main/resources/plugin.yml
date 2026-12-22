@@ -1,0 +1,23 @@
+name: Afterstep
+version: '${version}'
+main: dev.afterstep.AfterstepPlugin
+api-version: '1.21.4'
+description: A hunter that learns the sound of your escape.
+commands:
+  afterstep:
+    description: Manage hunts and the hunter's memory
+    usage: /afterstep help
+    aliases: [haunt]
+permissions:
+  afterstep.play:
+    description: Manually start your own hunt
+    default: true
+  afterstep.natural:
+    description: Allow spontaneous hunts while in the dark
+    default: true
+  afterstep.exempt:
+    description: Prevent all hunts for this player
+    default: false
+  afterstep.admin:
+    description: Manage hunts for others, list or stop all hunters and reload configuration
+    default: op
